@@ -15,9 +15,13 @@ Guests are name-only players. They appear in the match log and stay off the ladd
 ## Entering darts
 
 - **Dart by dart:** Single, Double or Treble, then a number, or Outer bull, Inner bull, Miss.
-- **Three-dart total (301 and 501):** type one number. The app asks only what matters: whether it started with a double, whether the last dart was a double, and how many darts the finish took. Totals three darts can't make are refused.
+- **Three-dart total (301 and 501):** type one number. The app asks only what matters, such as whether it started with a double. When the score left can be finished in one visit, one tap on the winning dart ends the game, and with double out that also says it was a double. Totals three darts can't make are refused.
 - **Killer pad:** only numbers that can count. 1 to 9 appear only when they count for that player and Double or Treble is selected.
 - Every game has undo, including the winning dart before it's saved.
+
+## Who starts
+
+Setup shows who throws first, and anyone can be picked. The others keep their place in the round. After each saved game the start moves to the next player by itself. In Killer the teams stay the same: with 4 people the order moves round, and with 3 the pair always throws first and swaps who leads.
 
 ## 301 and 501
 
@@ -25,6 +29,7 @@ Each player has their own double in and double out. The inner bull is a double (
 
 - **Double in:** nothing counts until a double, which itself scores.
 - **Bust:** below zero, or with double out exactly 1 left or a finish not on a double. The visit's points and opening are taken back and the turn passes.
+- **Ways to finish:** once the score can be finished with the darts left in the visit, the app shows up to three ways, the usual one first. With double out there's a second way that starts differently, and one without trebles when there is one. It updates after every dart. The ranking of doubles and trebles is our own.
 - A head start lowers that player's starting score, up to 60% of the start (our own limit).
 
 ## Killer
@@ -52,6 +57,7 @@ Darts leagues have no single standard, so this is a house system.
 - **Rating:** the best 8 of your last 20 games under exactly the same rules. It needs 3 games (our own minimum). Each player is rated under the rules they played.
 - **301 and 501:** three-dart average. The gap to the best player x 6.67 is the head start. That's one published method, points-per-dart gap x 20.
 - **Killer:** marks per round, counting marks made and scoring extras. The gap x 50, in fives, is points on the board (our own figure, limit 300).
+- Setup shows the sum behind each suggestion, and the score card shows any head start in play.
 - Head starts are only a suggestion. Players can change them before the game. It's suggested only if everyone has a rating under their rules, so guests and new players agree one by hand.
 
 ## League points
@@ -73,6 +79,8 @@ Every match gets one cheeky line, always the same for that match, and picks up 1
 An old saloon with a 386 behind the bar. The header and menu are a DOS screen, using the device's monospace font, with no downloaded fonts. The page is snooker baize with mahogany frames, brass for selected buttons, ivory cards and chalk slates for scores. League positions are snooker balls, black first, then pink, blue, brown, green, yellow and red for everyone below that. The cursor stops blinking if the phone asks for reduced motion.
 
 Ladder ranks run Sheriff, Deputy, Gunslinger, Card sharp, Cowhand, Stable hand, and whoever is last is the Greenhorn. Banter lines borrow from the saloon and the snooker table, but stay about the darts.
+
+On a tablet everything is bigger, so the scores can be read from the oche. Sideways, on a tablet or phone, the scores are on the left and the darts on the right. While playing, the header shrinks to one line.
 
 ## Keeping results honest
 

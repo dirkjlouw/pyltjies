@@ -135,6 +135,79 @@ function x01Total(state, config, event) {
   x01EndVisit(state, config);
 }
 
+// ---- Finishes for 301 and 501 ----
+
+const ALL_DARTS = [
+  ...Array.from({ length: 20 }, (_, index) => [1, 2, 3].map((m) => ({ n: index + 1, m }))).flat(),
+  { n: 25, m: 1 }, { n: 25, m: 2 },
+];
+const worth = ({ n, m }) => n * m;
+
+// How much we'd rather avoid each dart, our own ranking. Finishing doubles that halve down nicely come first,
+// and the big trebles that everyone practises beat the odd ones.
+const DOUBLE_COST = { 20: 0, 16: 0, 8: 0.3, 10: 0.4, 12: 0.4, 18: 0.4, 4: 0.6, 6: 0.7, 14: 0.7, 2: 1, 25: 2 };
+const TREBLE_COST = { 20: 3, 19: 3.1, 18: 3.3, 17: 3.3 };
+const setupCost = ({ n, m }) => {
+  if (m === 1) return n === 25 ? 1.5 : 1;
+  return m === 3 ? TREBLE_COST[n] ?? 3.6 : 4;
+};
+
+function finishRoutes(remaining, darts, doubleOut) {
+  const routes = [];
+  const extend = (left, route) => {
+    for (const dart of ALL_DARTS) {
+      const after = left - worth(dart);
+      if (after === 0 && (!doubleOut || dart.m === 2)) routes.push([...route, dart]);
+      else if (after > 0 && route.length + 1 < darts) {
+        const previous = route.at(-1);
+        // Setup darts work in any order, so keep one: biggest first.
+        if (!previous || worth(previous) >= worth(dart)) extend(after, [...route, dart]);
+      }
+    }
+  };
+  extend(remaining, []);
+  return routes;
+}
+
+function routeCost(route, doubleOut) {
+  const setup = route.slice(0, -1).reduce((sum, dart) => sum + setupCost(dart), 0);
+  const last = route.at(-1);
+  if (!doubleOut) return setup + setupCost(last);
+  // A bull to finish is as hard as throwing one more dart. Fewer darts always beats a nicer double.
+  return (route.length + (last.n === 25 ? 1 : 0)) * 100 + setup + (DOUBLE_COST[last.n] ?? 1.3);
+}
+
+/**
+ * Ways to finish from here with the darts left in this visit, best first: the usual route, a second one that
+ * starts differently, and one with no trebles if there is one. Empty when it can't be done this visit.
+ */
+export function checkouts(remaining, darts, { doubleOut } = {}) {
+  if (remaining < 1 || remaining > darts * 60) return [];
+  const routes = finishRoutes(remaining, darts, doubleOut)
+    .map((route) => ({ route, cost: routeCost(route, doubleOut) }))
+    .sort((a, b) => a.cost - b.cost)
+    .map(({ route }) => route);
+  if (!routes.length) return [];
+  const [best] = routes;
+  if (best.length === 1) return [best];
+  const same = (a, b) => a.n === b.n && a.m === b.m;
+  if (!doubleOut) return [[...best].sort((a, b) => worth(b) - worth(a))]; // any order finishes, so one is enough
+  const picked = [best];
+  const second = routes.find((route) => route.length === best.length && !same(route[0], best[0]) && !same(route.at(-1), best.at(-1)));
+  if (second) picked.push(second);
+  const easy = (route) => route.slice(0, -1).every((dart) => dart.m === 1) && route.every((dart) => dart.n !== 25);
+  if (!picked.some(easy)) {
+    const simple = routes.find(easy);
+    if (simple) picked.push(simple);
+  }
+  return picked;
+}
+
+/** How many darts a whole visit could have taken to finish from here. Empty when no visit can finish it. */
+export function finishDarts(remaining, rules = {}) {
+  return [1, 2, 3].filter((darts) => finishRoutes(remaining, darts, rules.doubleOut).length > 0);
+}
+
 // ---- Killer ----
 
 export const rowOpen = (side, row) => (side.marks[row] ?? 0) >= MARKS_TO_OPEN;
