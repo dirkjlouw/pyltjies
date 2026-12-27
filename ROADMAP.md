@@ -40,7 +40,6 @@ Built in its own repo, [pyltjies-vision](https://github.com/dirkjlouw/pyltjies-v
 
 - Reactions on matches, and a weekly roast of the worst night.
 - Awards: most busts, most 26s, biggest upset, longest losing run against one person.
-- Checkout suggestions in 301 and 501.
 
 ## Later
 

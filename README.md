@@ -4,7 +4,7 @@
 
 No ads, no tracking, and nobody is making money from this. It's just for fun, and [contributions are welcome](CONTRIBUTING.md).
 
-- **301 and 501:** tap each dart or type a three-dart total. It does the subtraction and calls busts. Double in and double out can be set per player.
+- **301 and 501:** tap each dart or type a three-dart total. It does the subtraction and calls busts. Double in and double out can be set per player, and it suggests ways to finish.
 - **Killer, as on the cupboard door:** rows 20 to 10, D, T and B. See [SPEC.md](SPEC.md) for the rules.
 - **Handicap like golf:** your best 8 of your last 20 games under the same rules, turned into a head start.
 - **League:** a ladder, head-to-heads, match log, banter and result pictures for WhatsApp.

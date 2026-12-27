@@ -397,3 +397,120 @@ test('Killer 2 against 1 asks how often the player alone throws', async ({ page,
   await expect(page.locator('#waiting')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Saved' })).toBeVisible();
 });
+
+async function shortGame(page, meName) {
+  await page.getByLabel(`${meName} head start`).fill('180');
+  await page.getByLabel(`${meName} head start`).blur();
+  await page.getByRole('button', { name: 'Start game' }).click();
+}
+
+async function typeTotal(page, total) {
+  await page.locator('#total-input').fill(String(total));
+  await page.getByRole('button', { name: 'Score it' }).click();
+}
+
+test('ways to finish show up and follow the darts, and a typed total can win on a double', async ({ page, context }) => {
+  const { meName } = await twoPlayers(context, page);
+  await chooseRules(page, '301', { 'Open on a double': false, 'Finish on a double': true });
+  await shortGame(page, meName);
+  const me = page.locator(`[data-player="${meName}"]`);
+  await expect(me).toContainText('180 head start');
+  await page.getByRole('button', { name: 'Three-dart total' }).click();
+  await typeTotal(page, 41);
+  await expect(page.locator('#finishes')).toHaveCount(0); // 301 left can't be finished
+  await typeTotal(page, 60);
+  await expect(page.locator('.route')).toHaveText(['T20, D10', 'T16, D16', 'S20, S20, D20']);
+
+  await page.getByRole('button', { name: 'Dart by dart' }).click();
+  await dart(page, '16', 'Treble');
+  await expect(page.locator('.route')).toHaveText(['D16']);
+  await page.getByRole('button', { name: 'Undo' }).click();
+
+  // Typing what's left asks about the double. Not on a double is a bust.
+  await page.getByRole('button', { name: 'Three-dart total' }).click();
+  await typeTotal(page, 80);
+  await page.getByRole('button', { name: 'Not on a double, so bust' }).click();
+  await expect(me.locator('.left')).toHaveText('80');
+  await typeTotal(page, 60);
+
+  // One tap, with nothing typed, wins it.
+  const winning = page.getByRole('group', { name: 'Winning dart' });
+  await expect(winning.getByRole('button')).toHaveText(['2nd dart', '3rd dart']);
+  await winning.getByRole('button', { name: '3rd dart' }).click();
+  await expect(page.getByRole('heading', { name: `${meName} wins` })).toBeVisible();
+});
+
+test('anyone can start, and the start moves on after a saved game', async ({ page, context }) => {
+  const { meName, themName } = await twoPlayers(context, page);
+  await chooseRules(page, '301', { 'Open on a double': false, 'Finish on a double': false });
+  const first = page.getByRole('group', { name: 'First to throw' });
+  await expect(first.getByRole('button', { name: meName })).toHaveAttribute('aria-pressed', 'true');
+  await first.getByRole('button', { name: themName }).click();
+  await expect(first.getByRole('button', { name: themName })).toHaveAttribute('aria-pressed', 'true');
+  await shortGame(page, themName);
+  await expect(page.locator('.status')).toContainText(`${themName} to throw`);
+  await dart(page, '20', 'Treble');
+  await dart(page, '20', 'Treble');
+  await dart(page, '1');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await page.getByRole('button', { name: 'New game' }).click();
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await expect(page.locator('.status')).toContainText(`${meName} to throw`);
+});
+
+test('Killer with 3 players: changing who starts keeps the teams', async ({ page, context }) => {
+  const { meName, themName } = await twoPlayers(context, page);
+  const third = uniqueName('Jo');
+  await page.getByLabel('Add a guest').fill(third);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('group', { name: 'Game' }).getByRole('button', { name: 'Killer', exact: true }).click();
+  const first = page.getByRole('group', { name: 'First to throw' });
+  await expect(first.getByRole('button')).toHaveCount(2);
+  await first.getByRole('button', { name: third }).click();
+  await expect(page.locator('#teams')).toContainText(`${third} and ${meName} against ${themName}`);
+});
+
+test('a suggested head start shows where it comes from, and can be switched off', async ({ page, context }) => {
+  const me = await seedUser(context, { name: uniqueName('Dirk') });
+  const them = await seedUser(null, { name: uniqueName('Sam') });
+  await page.goto('/');
+  const rules = { doubleIn: false, doubleOut: false };
+  const total = (points, darts = 3) => ({ t: 'total', total: points, opened: true, onDouble: false, darts });
+  for (let game = 0; game < 3; game++) {
+    const response = await page.request.post('/api/matches', {
+      data: {
+        id: crypto.randomUUID(), playedAt: Date.now(),
+        config: { game: 'x01', start: 301, sides: [me, them].map(({ id }) => ({ userId: id, head: 0, rules })) },
+        events: [total(100), total(60), total(100), total(60), total(101)],
+      },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  await page.reload();
+  await page.getByRole('group', { name: 'Players' }).getByRole('button', { name: them.name }).click();
+  await chooseRules(page, '301', { 'Open on a double': false, 'Finish on a double': false });
+  // 301 in 9 darts is 100.3 and 120 in 6 is 60: a gap of 40.33 x 6.67 is 269, held to the 60% limit of 180.
+  await expect(page.getByLabel(`${them.name} head start`)).toHaveValue('180');
+  await expect(page.locator('.head-reason').first()).toContainText('Average 100.3, the best here');
+  await expect(page.locator('.head-reason').last()).toContainText('Average 60.0, which is 40.3 below the best. Times 6.67, that suggests 180, the most allowed.');
+  await page.getByRole('button', { name: 'Play without head starts' }).click();
+  await expect(page.getByLabel(`${them.name} head start`)).toHaveValue('0');
+});
+
+for (const [name, width, height] of [['iPad', 1180, 820], ['iPad mini', 1133, 744], ['phone', 844, 390]]) {
+  test(`sideways on ${name}: scores and darts sit side by side`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height });
+    await twoPlayers(context, page);
+    await chooseRules(page, '501', { 'Open on a double': false, 'Finish on a double': true });
+    await page.getByRole('button', { name: 'Start game' }).click();
+    const scores = await page.locator('.game-scores').boundingBox();
+    const entry = await page.locator('.game-entry').boundingBox();
+    expect(entry.x).toBeGreaterThanOrEqual(scores.x + scores.width);
+    expect(Math.abs(entry.y - scores.y)).toBeLessThan(1);
+    if (height > 700) {
+      const abandon = await page.getByRole('button', { name: 'Abandon' }).boundingBox();
+      expect(abandon.y + abandon.height).toBeLessThanOrEqual(height); // all of it without scrolling
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}

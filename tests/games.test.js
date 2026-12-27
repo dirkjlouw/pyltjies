@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dartLabel, killerChoice, killerOptions, killerOrder, possibleTotal, replay, rowDead, summarize } from '../app/games.js';
+import { checkouts, dartLabel, finishDarts, killerChoice, killerOptions, killerOrder, possibleTotal, replay, rowDead, summarize } from '../app/games.js';
 
 const sides = (a = {}, b = {}) => [{ name: 'A', ...a }, { name: 'B', ...b }];
 const dart = (n, m = 1) => ({ t: 'dart', n, m });
@@ -373,4 +373,43 @@ test('Killer teams: everyone on the winning side wins, and a level end is a draw
   assert.deepEqual(summarize(config, state).map((side) => side.won), [true, false, true]);
   const level = teamGame([0, 1, 0, 1]);
   assert.deepEqual(summarize(level, replay(level, [{ t: 'end' }])).map((side) => side.won), [false, false, false, false]);
+});
+
+const spell = (routes) => routes.map((route) => route.map(dartLabel).join(' '));
+
+test('finishes: the usual way comes first, with a way without trebles', () => {
+  const doubleOut = { doubleOut: true };
+  assert.deepEqual(spell(checkouts(32, 3, doubleOut)), ['D16']);
+  assert.deepEqual(spell(checkouts(80, 3, doubleOut)), ['T20 D10', 'T16 D16', 'S20 S20 D20']);
+  assert.equal(spell(checkouts(100, 3, doubleOut))[0], 'T20 D20');
+  assert.equal(spell(checkouts(170, 3, doubleOut))[0], 'T20 T20 Inner bull');
+  assert.equal(spell(checkouts(50, 3, doubleOut))[0], 'S10 D20');
+  assert.deepEqual(spell(checkouts(50, 1, doubleOut)), ['Inner bull']);
+  assert.deepEqual(spell(checkouts(20, 3, {})), ['S20']);
+});
+
+test('finishes: every one adds up, fits the darts left and ends as the rules need', () => {
+  const impossible = [];
+  for (const doubleOut of [true, false]) {
+    for (const darts of [1, 2, 3]) {
+      for (let left = 1; left <= 181; left++) {
+        const routes = checkouts(left, darts, { doubleOut });
+        if (doubleOut && darts === 3 && !routes.length) impossible.push(left);
+        for (const route of routes) {
+          assert.ok(route.length <= darts);
+          const config = { game: 'x01', start: left, sides: [{ name: 'A', rules: { doubleOut } }, { name: 'B', rules: {} }] };
+          const state = replay(config, route.map((dart) => ({ t: 'dart', ...dart })));
+          assert.equal(state.winner, 0, `${left}: ${route.map(dartLabel).join(' ')}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(impossible.filter((left) => left <= 170), [1, 159, 162, 163, 165, 166, 168, 169]);
+});
+
+test('finishDarts says which darts could have won it', () => {
+  assert.deepEqual(finishDarts(32, { doubleOut: true }), [1, 2, 3]);
+  assert.deepEqual(finishDarts(80, { doubleOut: true }), [2, 3]);
+  assert.deepEqual(finishDarts(159, { doubleOut: true }), []);
+  assert.deepEqual(finishDarts(60, {}), [1, 2, 3]);
 });

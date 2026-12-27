@@ -1,8 +1,8 @@
 // The app's screens. A game in progress lives on this phone, so it survives a closed app or no
 // signal. Finished games wait in an outbox until the server has them.
 import { banterLine, ladderRank, resultRows, scoreLine, shareText, statLabel } from './banter.js';
-import { ALL_KILLER_ROWS, KILLER_NUMBERS, dartLabel, killerChoice, killerOptions, killerTarget, possibleTotal, replay, rowDead, rowOpen, summarize, teamOf } from './games.js';
-import { MIN_GAMES, formatKey, formatName, matchName, maxHead, suggestHeads } from './rating.js';
+import { ALL_KILLER_ROWS, KILLER_NUMBERS, checkouts, dartLabel, finishDarts, killerChoice, killerOptions, killerTarget, possibleTotal, replay, rowDead, rowOpen, summarize, teamOf } from './games.js';
+import { KILLER_POINTS_PER_MPR, MIN_GAMES, X01_POINTS_PER_AVERAGE, formatKey, formatName, matchName, maxHead, suggestHeads } from './rating.js';
 import { APP_VERSION } from './version.js';
 
 const USER_KEY = 'pyltjies-user';
@@ -146,9 +146,40 @@ function teamNames(setup, team) {
   return list.join(' and ');
 }
 
-function suggestedHeads(setup) {
+const labelFor = (setup, pick) => (isGuest(setup, pick) ? pick : pickName(pick));
+
+function ratingsFor(setup) {
   const config = setupConfigBase(setup);
-  return suggestHeads(config, setup.picks.map((pick) => (isGuest(setup, pick) ? null : ladderEntry(pick)?.ratings?.[formatKey(config, rulesFor(setup, pick))] ?? null)));
+  return setup.picks.map((pick) => (isGuest(setup, pick) ? null : ladderEntry(pick)?.ratings?.[formatKey(config, rulesFor(setup, pick))] ?? null));
+}
+
+const suggestedHeads = (setup) => suggestHeads(setupConfigBase(setup), ratingsFor(setup));
+
+/** Where a suggested head start comes from, in words, for one player. */
+function headReason(setup, ratings, suggested, index) {
+  const isKiller = setup.game === 'killer';
+  const best = Math.max(...ratings);
+  const show = (rating) => rating.toFixed(isKiller ? 2 : 1);
+  const own = `${isKiller ? 'Marks per round' : 'Average'} ${show(ratings[index])}`;
+  if (ratings[index] === best) return `${own}, the best here, so no head start.`;
+  const factor = isKiller ? `${KILLER_POINTS_PER_MPR}, to the nearest 5` : X01_POINTS_PER_AVERAGE.toFixed(2);
+  const capped = suggested[index] === maxHead(setupConfigBase(setup)) ? ', the most allowed' : '';
+  return `${own}, which is ${show(best - ratings[index])} below the best. Times ${factor}, that suggests ${suggested[index]}${capped}.`;
+}
+
+/**
+ * Who can throw first without changing the teams. In Killer with 3 people the pair always throws first,
+ * because the second place in the order is the player alone.
+ */
+const canStart = (setup) => (setup.game === 'killer' && setup.picks.length === 3 ? [setup.picks[0], setup.picks[2]] : setup.picks);
+
+/** Puts one player first. Everyone else keeps their place in the round. */
+function startWith(setup, pick) {
+  const at = setup.picks.indexOf(pick);
+  if (at <= 0) return;
+  setup.picks = setup.game === 'killer' && setup.picks.length === 3
+    ? [...setup.picks].reverse()
+    : [...setup.picks.slice(at), ...setup.picks.slice(0, at)];
 }
 
 function renderSetup() {
@@ -171,6 +202,7 @@ function renderSetup() {
 
   const guestInput = h('input', { type: 'text', maxlength: 40, autocomplete: 'off' });
   const suggested = setup.picks.length >= 2 ? suggestedHeads(setup) : null;
+  const ratings = ratingsFor(setup);
   const config = setupConfigBase(setup);
   const limit = maxHead(config);
 
@@ -246,6 +278,16 @@ function renderSetup() {
           },
         }, 'Remove')))) : null),
 
+    setup.picks.length >= 2 ? h('section', { class: 'card' },
+      h('h2', {}, 'Who starts?'),
+      h('div', { class: 'player-picks', role: 'group', 'aria-label': 'First to throw' },
+        [...canStart(setup)].sort((a, b) => labelFor(setup, a).localeCompare(labelFor(setup, b))).map((pick) => h('button', {
+          type: 'button', 'aria-pressed': String(setup.picks[0] === pick), onclick: () => { startWith(setup, pick); update(); },
+        }, labelFor(setup, pick)))),
+      h('p', { class: 'muted after' }, isKiller && setup.picks.length === 3
+        ? 'The pair always throws first. It swaps by itself after each saved game.'
+        : 'It moves to the next player by itself after each saved game.')) : null,
+
     setup.perPlayer && setup.picks.length ? h('section', { class: 'card' },
       h('h2', {}, 'Rules per player'),
       setup.picks.map((pick) => {
@@ -257,11 +299,14 @@ function renderSetup() {
 
     setup.picks.length >= 2 ? h('section', { class: 'card' },
       h('h2', {}, 'Head start'),
+      h('p', { class: 'muted' }, isKiller
+        ? "Points on the board before the first dart. A team's head start is the average of its players'."
+        : `Taken off that player's ${config.start} before the first dart.`),
       h('p', { class: 'muted' }, suggested
-        ? (isKiller ? 'Suggested from marks per round. Change it if you agree otherwise.' : 'Suggested from three-dart averages. Change it if you agree otherwise.')
-        : `Suggested once everyone has ${MIN_GAMES} games under these rules. You can agree one now.`),
-      setup.picks.map((pick, index) => h('label', { class: 'head-row' },
-        h('span', {}, `${isGuest(setup, pick) ? pick : pickName(pick)} head start`),
+        ? 'The suggestion comes from the best 8 of your last 20 games under these rules. Change it if you agree otherwise.'
+        : `A suggestion appears once everyone playing has ${MIN_GAMES} games under these rules. Until then it's 0, unless you agree one.`),
+      setup.picks.map((pick, index) => [h('label', { class: 'head-row' },
+        h('span', {}, `${labelFor(setup, pick)} head start`),
         h('input', {
           type: 'number', inputmode: 'numeric', min: 0, max: limit, step: 1,
           value: String(setup.heads[pick] ?? suggested?.[index] ?? 0),
@@ -270,7 +315,11 @@ function renderSetup() {
             event.target.value = String(setup.heads[pick]);
             persist();
           },
-        })))) : null,
+        })),
+      suggested ? h('p', { class: 'muted head-reason' }, headReason(setup, ratings, suggested, index)) : null]).flat(),
+      suggested?.some((head) => head > 0) ? h('div', { class: 'actions' }, h('button', {
+        type: 'button', onclick: () => { for (const pick of setup.picks) setup.heads[pick] = 0; update(); },
+      }, 'Play without head starts')) : null) : null,
 
     h('p', { class: 'notice', id: 'setup-error', role: 'alert', hidden: true }),
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'primary', onclick: startGame }, 'Start game')));
@@ -400,18 +449,20 @@ function renderX01() {
   const state = replay(config, events);
   const rules = config.sides[state.turn].rules ?? {};
   const side = state.sides[state.turn];
+  const finishes = side.opened ? checkouts(side.remaining, 3 - state.visit.length, rules) : [];
   const players = h('div', { class: 'players' }, state.sides.map((player, index) => h('div', {
     class: `player${index === state.turn ? ' up' : ''}`, 'data-player': config.sides[index].name,
   },
   h('div', { class: 'name' }, config.sides[index].name),
   h('div', { class: 'left' }, String(player.remaining)),
   h('div', { class: 'sub' }, `${player.darts ? ((player.points / player.darts) * 3).toFixed(1) : '0.0'} average`),
-  h('div', { class: 'sub' }, [config.sides[index].rules?.doubleIn ? 'Double in' : 'Straight in', config.sides[index].rules?.doubleOut ? 'double out' : 'straight out'].join(', '), player.opened ? '' : ', not open yet'))));
+  h('div', { class: 'sub' }, [config.sides[index].rules?.doubleIn ? 'Double in' : 'Straight in', config.sides[index].rules?.doubleOut ? 'double out' : 'straight out'].join(', '), player.opened ? '' : ', not open yet'),
+  config.sides[index].head ? h('div', { class: 'sub' }, `${config.sides[index].head} head start`) : null)));
 
   const status = h('div', { class: 'status' }, `${config.sides[state.turn].name} to throw`);
   let entry;
   if (ui.ask) {
-    entry = renderTotalQuestion(state, rules);
+    entry = renderTotalQuestion(state);
   } else if (ui.entry === 'total' && !state.visit.length) {
     const input = h('input', { type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 3, autocomplete: 'off', id: 'total-input', value: ui.typed });
     entry = h('form', {
@@ -422,11 +473,12 @@ function renderX01() {
           toast("Three darts can't make that");
           return;
         }
-        startTotal(state, rules, total);
+        startTotal(state, total);
       },
     },
     h('label', {}, 'Three-dart total', input),
-    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'primary' }, 'Score it')));
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'primary' }, 'Score it')),
+    side.opened ? finishButtons(side.remaining, rules) : null);
   } else {
     entry = h('div', { class: 'pad' },
       multiplierButtons(),
@@ -434,53 +486,69 @@ function renderX01() {
       bullButtons());
   }
 
-  return h('div', {},
-    players, status,
-    visitBoxes(state),
-    ui.ask ? null : h('div', { class: 'segments actions', role: 'group', 'aria-label': 'Entry' },
-      [['darts', 'Dart by dart'], ['total', 'Three-dart total']].map(([key, label]) => h('button', {
-        type: 'button', 'aria-pressed': String(ui.entry === key), disabled: key === 'total' && state.visit.length > 0,
-        onclick: () => { ui.entry = key; render(); },
-      }, label))),
-    h('div', { class: 'card' }, entry),
-    side ? gameFooter(state) : null);
+  return h('div', { class: 'game' },
+    h('div', { class: 'game-scores' },
+      players, status,
+      visitBoxes(state),
+      finishes.length ? h('div', { class: 'finishes', id: 'finishes' },
+        h('span', { class: 'finishes-title' }, `To finish ${side.remaining}`),
+        finishes.map((route, index) => h('span', { class: index ? 'route' : 'route best' }, route.map(dartLabel).join(', ')))) : null),
+    h('div', { class: 'game-entry' },
+      ui.ask ? null : h('div', { class: 'segments entry-choice', role: 'group', 'aria-label': 'Entry' },
+        [['darts', 'Dart by dart'], ['total', 'Three-dart total']].map(([key, label]) => h('button', {
+          type: 'button', 'aria-pressed': String(ui.entry === key), disabled: key === 'total' && state.visit.length > 0,
+          onclick: () => { ui.entry = key; render(); },
+        }, label))),
+      h('div', { class: 'card' }, entry),
+      gameFooter(state)));
+}
+
+/** One tap to finish the game with a typed total: which dart won it, which also says it was a double. */
+function finishButtons(remaining, rules) {
+  const counts = finishDarts(remaining, rules);
+  if (!counts.length) return null;
+  return h('div', { class: 'finish-now' },
+    h('p', { class: 'finish-question' }, rules.doubleOut ? `Finished the ${remaining} on a double? Tap the dart that did it.` : `Finished the ${remaining}? Tap the dart that did it.`),
+    h('div', { class: 'pad-row', role: 'group', 'aria-label': 'Winning dart' }, counts.map((darts) => h('button', {
+      type: 'button', onclick: () => addEvent({ t: 'total', total: remaining, opened: true, onDouble: true, darts }),
+    }, ['1st dart', '2nd dart', '3rd dart'][darts - 1]))));
 }
 
 /** A typed total only needs extra questions when the rules make them matter. */
-function startTotal(state, rules, total) {
+function startTotal(state, total) {
   const side = state.sides[state.turn];
-  ui.ask = { total, opened: side.opened ? undefined : (rules.doubleIn ? null : true), onDouble: undefined, darts: undefined };
-  nextTotalStep(state, rules);
+  // A side that isn't open yet has double in, so ask. Null means still to be asked.
+  ui.ask = { total, opened: side.opened ? true : null };
+  nextTotalStep(state);
 }
 
-function nextTotalStep(state, rules) {
+function nextTotalStep(state) {
   const { ask } = ui;
-  const side = state.sides[state.turn];
-  if (ask.opened === null) { render(); return; }
-  const value = side.opened || ask.opened ? ask.total : 0;
-  const finishes = value > 0 && side.remaining === value;
-  if (finishes && rules.doubleOut && ask.onDouble === undefined) { render(); return; }
-  if (finishes && (!rules.doubleOut || ask.onDouble) && ask.darts === undefined) { render(); return; }
-  addEvent({ t: 'total', total: ask.total, opened: Boolean(ask.opened), onDouble: Boolean(ask.onDouble), darts: ask.darts ?? 3 });
+  const { remaining } = state.sides[state.turn];
+  if (ask.opened === null || (ask.opened && ask.total > 0 && remaining === ask.total)) { render(); return; }
+  addEvent({ t: 'total', total: ask.total, opened: ask.opened, onDouble: false, darts: 3 });
 }
 
-function renderTotalQuestion(state, rules) {
+function renderTotalQuestion(state) {
   const { ask } = ui;
-  const yesNo = (question, set) => h('div', {},
-    h('p', { class: 'status' }, question),
-    h('div', { class: 'pad-row' },
-      h('button', { type: 'button', onclick: () => { set(true); nextTotalStep(state, rules); } }, 'Yes'),
-      h('button', { type: 'button', onclick: () => { set(false); nextTotalStep(state, rules); } }, 'No'),
-      h('button', { type: 'button', class: 'quiet', onclick: () => { ui.ask = null; render(); } }, 'Back')));
-  if (ask.opened === null) return yesNo(`Did those ${ask.total} points start with a double?`, (value) => { ask.opened = value; });
-  const value = ask.total;
-  const finishes = state.sides[state.turn].remaining === value;
-  if (finishes && rules.doubleOut && ask.onDouble === undefined) return yesNo('Was the last dart a double?', (answer) => { ask.onDouble = answer; });
+  const rules = store.game.config.sides[state.turn].rules ?? {};
+  const back = h('button', { type: 'button', class: 'quiet', onclick: () => { ui.ask = null; render(); } }, 'Back');
+  if (ask.opened === null) {
+    const answer = (opened) => () => { ask.opened = opened; nextTotalStep(state); };
+    return h('div', {},
+      h('p', { class: 'status' }, `Did those ${ask.total} points start with a double?`),
+      h('div', { class: 'pad-row' },
+        h('button', { type: 'button', onclick: answer(true) }, 'Yes'),
+        h('button', { type: 'button', onclick: answer(false) }, 'No'),
+        back));
+  }
   return h('div', {},
-    h('p', { class: 'status' }, 'How many darts did the finish take?'),
-    h('div', { class: 'pad-row' }, [1, 2, 3].map((darts) => h('button', {
-      type: 'button', onclick: () => { ask.darts = darts; nextTotalStep(state, rules); },
-    }, String(darts)))));
+    finishButtons(ask.total, rules) ?? h('p', { class: 'finish-question' }, `${ask.total} can't be finished on a double in three darts.`),
+    h('div', { class: 'actions' },
+      rules.doubleOut ? h('button', {
+        type: 'button', onclick: () => addEvent({ t: 'total', total: ask.total, opened: true, onDouble: false, darts: 3 }),
+      }, 'Not on a double, so bust') : null,
+      back));
 }
 
 const rowName = (row) => String(row);
@@ -537,12 +605,13 @@ function renderKiller() {
       bullButtons());
   }
 
-  return h('div', {},
-    board,
-    h('div', { class: 'status' }, `${thrower.name} to throw`),
-    visitBoxes(state),
-    h('div', { class: 'card' }, entry),
-    gameFooter(state));
+  return h('div', { class: 'game' },
+    h('div', { class: 'game-scores' }, board),
+    h('div', { class: 'game-entry' },
+      h('div', { class: 'status' }, `${thrower.name} to throw`),
+      visitBoxes(state),
+      h('div', { class: 'card' }, entry),
+      gameFooter(state)));
 }
 
 function buildFinished() {
@@ -565,6 +634,7 @@ function renderFinish() {
         onclick: async () => {
           store.outbox.push(match);
           store.game = null;
+          startWith(store.setup, canStart(store.setup)[1]); // take turns to start
           ui.finished = match;
           persist();
           render();
@@ -848,6 +918,7 @@ function render() {
   const nav = $('nav');
   const playing = Boolean(store.game);
   nav.hidden = playing;
+  document.documentElement.classList.toggle('playing', playing);
   for (const button of nav.querySelectorAll('button')) {
     if (button.dataset.view === ui.view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
@@ -880,6 +951,7 @@ function showError(id, message) {
 
 function showSignIn() {
   me = null;
+  document.documentElement.classList.remove('playing');
   $('view-signin').hidden = false;
   $('nav').hidden = true;
   $('who').hidden = true;
