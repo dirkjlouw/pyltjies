@@ -25,7 +25,7 @@ function h(tag, attrs = {}, ...children) {
 
 let me = null;
 let store = { league: null, game: null, outbox: [], setup: null };
-const ui = { view: 'play', multiplier: 1, entry: 'darts', ask: null, typed: '', placing: null, finished: null, invites: [] };
+const ui = { view: 'play', multiplier: 1, entry: 'darts', ask: null, typed: '', placing: null, finished: null, invites: [], chalk: { throws: -1, top: 0 } };
 const signIn = { email: '', isNew: false, invite: new URLSearchParams(location.search).get('invite') };
 
 const storeKey = () => `pyltjies:${me.id}`;
@@ -360,6 +360,15 @@ function startGame() {
   render();
 }
 
+/** The same game again with no head starts. Saving the last one already moved the start to the next player. */
+function rematch(match) {
+  const { setup } = store;
+  setup.heads = Object.fromEntries(setup.picks.map((pick) => [pick, 0]));
+  setup.soloTurns = match.config.soloTurns ?? null;
+  ui.finished = null;
+  startGame();
+}
+
 // ---- Playing ----
 
 function resetPad() {
@@ -500,7 +509,39 @@ function renderX01() {
           onclick: () => { ui.entry = key; render(); },
         }, label))),
       h('div', { class: 'card' }, entry),
-      gameFooter(state)));
+      gameFooter(state)),
+    chalkboard(state, config));
+}
+
+/**
+ * What everyone threw, chalked up a round at a time, so a score can be checked against the last ones.
+ * Four rounds show at once and it scrolls back to the start. The visit being thrown is on it too.
+ */
+function chalkboard(state, config) {
+  const rounds = state.visits.map((visits, index) => (index === state.turn && state.visit.length
+    ? [...visits, { darts: state.visit, scored: state.visitPoints, left: state.sides[index].remaining, live: true }] : visits));
+  const cell = (visit) => h('td', { class: visit?.live ? 'live' : '' }, visit ? [
+    h('span', { class: 'chalk-score' }, visit.bust ? 'Bust' : String(visit.scored)),
+    h('span', { class: 'chalk-left' }, String(visit.left)),
+    h('span', { class: 'chalk-darts' }, visit.darts.map(dartLabel).join(' ')),
+  ] : null);
+  const count = Math.max(...rounds.map((visits) => visits.length));
+  return h('div', { class: 'chalkboard', id: 'chalkboard', role: 'region', 'aria-label': 'Throws so far', tabindex: 0 },
+    h('table', {},
+      h('thead', {}, h('tr', {}, config.sides.map((side) => h('th', { scope: 'col' }, side.name)))),
+      h('tbody', {},
+        h('tr', { class: 'chalk-start' }, config.sides.map((side) => h('td', {}, h('span', { class: 'chalk-left' }, String(config.start - (side.head || 0)))))),
+        Array.from({ length: count }, (_, round) => h('tr', {}, rounds.map((visits) => cell(visits[round])))))));
+}
+
+/** A new throw scrolls the chalkboard to the bottom. Any other tap leaves it where the player scrolled it. */
+function placeChalkboard() {
+  const board = $('chalkboard');
+  if (!board) return;
+  const throws = store.game.events.length;
+  board.scrollTop = ui.chalk.throws === throws ? ui.chalk.top : board.scrollHeight;
+  ui.chalk = { throws, top: board.scrollTop };
+  board.addEventListener('scroll', () => { ui.chalk.top = board.scrollTop; }, { passive: true });
 }
 
 /** One tap to finish the game with a typed total: which dart won it, which also says it was a double. */
@@ -639,7 +680,7 @@ function renderFinish() {
           persist();
           render();
           await syncAll();
-          render();
+          if (!store.game) render(); // a rematch may already be on
         },
       }, 'Save result'),
       h('button', { type: 'button', onclick: undo }, 'Undo last dart')));
@@ -653,9 +694,11 @@ function renderResult() {
     h('p', { class: 'result-line' }, banterLine(match)),
     h('p', { class: 'score' }, scoreLine(match)),
     h('ul', { class: 'people' }, match.sides.map((side) => h('li', {}, `${side.name}: ${statLabel(match, side)}`))),
+    h('p', { class: 'muted', id: 'rematch-note' }, `Rematch: same players and rules, ${labelFor(store.setup, store.setup.picks[0])} starts, no head starts.`),
     waiting ? h('p', { class: 'hint', id: 'waiting' }, "You're offline. It will go to the league when you're connected.") : null,
     h('div', { class: 'actions' },
-      h('button', { type: 'button', class: 'primary', onclick: () => shareMatch(match) }, 'Share result'),
+      h('button', { type: 'button', class: 'primary', onclick: () => rematch(match) }, 'Rematch'),
+      h('button', { type: 'button', onclick: () => shareMatch(match) }, 'Share result'),
       h('button', { type: 'button', onclick: () => { ui.finished = null; ui.view = 'play'; render(); } }, 'New game'),
       h('button', { type: 'button', onclick: () => { ui.finished = null; ui.view = 'log'; render(); } }, 'See the banter')));
 }
@@ -940,6 +983,7 @@ function render() {
     content = renderSetup();
   }
   screen.replaceChildren(content);
+  placeChalkboard();
   if (playing && ui.entry === 'total') $('total-input')?.focus();
 }
 

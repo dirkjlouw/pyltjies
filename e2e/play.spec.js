@@ -514,3 +514,83 @@ for (const [name, width, height] of [['iPad', 1180, 820], ['iPad mini', 1133, 74
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+test('the chalkboard keeps every visit, shows the last ones and scrolls back to the start', async ({ page, context }) => {
+  await twoPlayers(context, page);
+  await chooseRules(page, '501', { 'Open on a double': false, 'Finish on a double': true });
+  await page.getByRole('button', { name: 'Start game' }).click();
+  const board = page.locator('#chalkboard');
+  const cell = (round, player) => board.locator('tbody tr').nth(round).locator('td').nth(player);
+  await expect(cell(0, 0)).toHaveText('501');
+
+  await dart(page, '20', 'Treble');
+  await expect(cell(1, 0).locator('.chalk-score')).toHaveText('60'); // chalked up while still throwing
+  await dart(page, '5');
+  await dart(page, 'Miss');
+  await expect(cell(1, 0).locator('.chalk-score')).toHaveText('65');
+  await expect(cell(1, 0).locator('.chalk-left')).toHaveText('436');
+  await expect(cell(1, 0).locator('.chalk-darts')).toHaveText('T20 S5 Miss');
+
+  await page.getByRole('button', { name: 'Three-dart total' }).click();
+  for (const total of [26, 41, 45, 60, 26, 41, 45, 60, 26, 41]) await typeTotal(page, total);
+  await expect(cell(1, 1).locator('.chalk-score')).toHaveText('26');
+  await expect(cell(6, 0).locator('.chalk-score')).toHaveText('41');
+  await board.scrollIntoViewIfNeeded(); // below the fold on a phone
+  await expect(cell(6, 0)).toBeInViewport();
+  await expect(cell(1, 0)).not.toBeInViewport();
+
+  // Scrolling back stays put until the next throw.
+  await board.evaluate((element) => { element.scrollTop = 0; });
+  await page.getByRole('button', { name: 'Dart by dart' }).click();
+  await expect.poll(() => board.evaluate((element) => element.scrollTop)).toBe(0);
+  await dart(page, '20');
+  await expect.poll(() => board.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(cell(6, 1)).toHaveText('');
+});
+
+test('a rematch keeps the players and rules, swaps who starts and drops the head start', async ({ page, context }) => {
+  const { meName, themName } = await twoPlayers(context, page);
+  await chooseRules(page, '301', { 'Open on a double': false, 'Finish on a double': false });
+  await shortGame(page, meName);
+  const left = (name) => page.locator(`[data-player="${name}"] .left`);
+  await expect(left(meName)).toHaveText('121');
+  await dart(page, '20', 'Treble');
+  await dart(page, '20', 'Treble');
+  await dart(page, '1');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.locator('#rematch-note')).toContainText(`${themName} starts, no head starts`);
+  await page.getByRole('button', { name: 'Rematch' }).click();
+  await expect(page.locator('.status')).toContainText(`${themName} to throw`);
+  await expect(left(meName)).toHaveText('301');
+  await expect(left(themName)).toHaveText('301');
+  await expect(page.locator(`[data-player="${meName}"]`)).toContainText('straight out');
+
+  // And back again after that one: 180, then the 121 left.
+  await page.getByRole('button', { name: 'Three-dart total' }).click();
+  await typeTotal(page, 180);
+  await typeTotal(page, 60);
+  await page.getByRole('group', { name: 'Winning dart' }).getByRole('button', { name: '3rd dart' }).click();
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await page.getByRole('button', { name: 'Rematch' }).click();
+  await expect(page.locator('.status')).toContainText(`${meName} to throw`);
+});
+
+test('a Killer rematch with 3 players keeps the teams and how often the player alone throws', async ({ page, context }) => {
+  const { meName, themName } = await twoPlayers(context, page);
+  const third = uniqueName('Jo');
+  await page.getByLabel('Add a guest').fill(third);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('group', { name: 'Game' }).getByRole('button', { name: 'Killer', exact: true }).click();
+  await page.getByRole('group', { name: 'Turns for the player alone' }).getByRole('button', { name: /^Once a round/ }).click();
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await dart(page, 'Miss');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'End now' }).click();
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await page.getByRole('button', { name: 'Rematch' }).click();
+  for (const name of [third, themName, meName, third]) {
+    await expect(page.locator('.status')).toContainText(`${name} to throw`);
+    for (let i = 0; i < 3; i++) await dart(page, 'Miss');
+  }
+});
