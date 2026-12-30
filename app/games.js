@@ -49,11 +49,19 @@ function x01Start(config) {
       opened: !side.rules?.doubleIn,
       points: 0, darts: 0, busts: 0, tons: 0, maxes: 0, beds: 0, bedAndBreakfast: 0, highVisit: 0,
     })),
+    // Every finished visit per player, for the chalkboard: darts is empty when a total was typed.
+    visits: config.sides.map(() => []),
     turn: 0, visit: [], visitPoints: 0, visitFrom: null, finished: false, winner: null, last: null,
   };
 }
 
-function x01EndVisit(state, config) {
+function x01NoteVisit(state, bust = false) {
+  const { remaining } = state.sides[state.turn];
+  state.visits[state.turn].push({ darts: [...state.visit], scored: state.visitPoints, left: remaining, bust });
+}
+
+function x01EndVisit(state, config, bust = false) {
+  x01NoteVisit(state, bust);
   const side = state.sides[state.turn];
   side.highVisit = Math.max(side.highVisit, state.visitPoints);
   if (state.visitPoints >= 100) side.tons += 1;
@@ -72,7 +80,7 @@ function x01Bust(state, config, side) {
   side.busts += 1;
   state.visitPoints = 0;
   state.last = { bust: true };
-  x01EndVisit(state, config);
+  x01EndVisit(state, config, true);
 }
 
 function x01Dart(state, config, dart) {
@@ -98,6 +106,7 @@ function x01Dart(state, config, dart) {
     state.winner = state.turn;
     side.highVisit = Math.max(side.highVisit, state.visitPoints);
     if (state.visitPoints >= 100) side.tons += 1;
+    x01NoteVisit(state);
     return;
   }
   if (state.visit.length === 3) x01EndVisit(state, config);
@@ -130,6 +139,7 @@ function x01Total(state, config, event) {
     side.highVisit = Math.max(side.highVisit, value);
     if (value >= 100) side.tons += 1;
     if (value === 180) side.maxes += 1;
+    x01NoteVisit(state);
     return;
   }
   x01EndVisit(state, config);

@@ -217,6 +217,24 @@ button[aria-pressed="true"] { background: var(--brass); border-color: var(--wood
 .after { margin: 8px 0 0; }
 .head-reason { margin: 0 0 12px; }
 
+/* The chalkboard: the green scorer's board beside the dartboard. The chalk fonts come with the device. */
+.chalkboard {
+  --row: 46px;
+  /* The names plus four rounds. */
+  height: calc(30px + 4 * var(--row) + 8px); overflow-y: auto; overscroll-behavior: contain; margin-top: 12px;
+  color: var(--chalk); background: #1d5a3c radial-gradient(ellipse at 30% 20%, rgb(255 255 255 / 9%), transparent 60%);
+  border: 4px solid var(--wood); border-radius: 8px;
+  font-family: Chalkduster, "Chalkboard SE", Chalkboard, "Segoe Print", "Comic Sans MS", casual, var(--font);
+}
+.chalkboard table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.chalkboard th { position: sticky; top: 0; z-index: 1; height: 30px; padding: 0 6px; background: #1d5a3c; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 2px 0 rgb(244 239 224 / 60%); }
+.chalkboard td { height: var(--row); padding: 0 8px; vertical-align: middle; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.chalkboard th + th, .chalkboard td + td { border-left: 2px solid rgb(244 239 224 / 45%); }
+.chalk-score { float: left; font-size: 20px; }
+.chalk-left { float: right; font-size: 20px; color: var(--dos-yellow); }
+.chalk-darts { display: block; clear: both; font-size: 12px; min-height: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chalkboard .live { opacity: 0.75; }
+
 /* While playing, the header shrinks to one line so the scores get the room. */
 .playing .dos-frame { display: flex; justify-content: space-between; gap: 12px; padding: 0 10px; border-width: 3px; }
 .playing .dos-line { align-items: center; }
@@ -235,6 +253,10 @@ button[aria-pressed="true"] { background: var(--brass); border-color: var(--wood
   .route { font-size: 20px; }
   .pad button, .finish-now button, .entry-choice button { min-height: 58px; font-size: 20px; }
   .pad-numbers button { font-size: 24px; }
+  .chalkboard { --row: 54px; }
+  .chalkboard th { font-size: 17px; }
+  .chalk-score, .chalk-left { font-size: 25px; }
+  .chalk-darts { font-size: 15px; min-height: 17px; }
   .board thead th { font-size: 16px; }
   .board .row-label { font-size: 18px; }
   .board .row-total { font-size: 36px; }
@@ -244,7 +266,9 @@ button[aria-pressed="true"] { background: var(--brass); border-color: var(--wood
 /* Sideways, on any device: scores on the left, darts on the right. */
 @media (orientation: landscape) and (min-width: 640px) {
   :root.playing { --column: 1120px; }
-  .game { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .game { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 16px; align-items: start; }
+  .game-entry { grid-column: 2; grid-row: 1 / span 2; }
+  .chalkboard { grid-column: 1; margin-top: 0; }
   .game .entry-choice { margin-top: 0; }
 }
 

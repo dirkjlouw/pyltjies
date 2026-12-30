@@ -413,3 +413,20 @@ test('finishDarts says which darts could have won it', () => {
   assert.deepEqual(finishDarts(159, { doubleOut: true }), []);
   assert.deepEqual(finishDarts(60, {}), [1, 2, 3]);
 });
+
+test('each visit is kept for the chalkboard: darts, points, what was left, and busts', () => {
+  const config = x01({ start: 101, doubleOut: true });
+  const state = replay(config, [
+    dart(20, 3), dart(1), dart(0), { t: 'total', total: 45 },
+    dart(20), dart(20, 3), // 40 left, so this is a bust
+    { t: 'total', total: 26 },
+    dart(20, 2),
+  ]);
+  assert.deepEqual(state.visits[0], [
+    { darts: [{ n: 20, m: 3 }, { n: 1, m: 1 }, { n: 0, m: 1 }], scored: 61, left: 40, bust: false },
+    { darts: [{ n: 20, m: 1 }, { n: 20, m: 3 }], scored: 0, left: 40, bust: true },
+    { darts: [{ n: 20, m: 2 }], scored: 40, left: 0, bust: false },
+  ]);
+  assert.deepEqual(state.visits[1].map(({ darts, scored, left }) => [darts.length, scored, left]), [[0, 45, 56], [0, 26, 30]]);
+  assert.equal(state.winner, 0);
+});

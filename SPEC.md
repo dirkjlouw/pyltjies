@@ -23,6 +23,8 @@ Guests are name-only players. They appear in the match log and stay off the ladd
 
 Setup shows who throws first, and anyone can be picked. The others keep their place in the round. After each saved game the start moves to the next player by itself. In Killer the teams stay the same: with 4 people the order moves round, and with 3 the pair always throws first and swaps who leads.
 
+**Rematch,** on the result screen, starts the same game again: same players and rules, the next player to start, and never a head start. New game goes back to setup.
+
 ## 301 and 501
 
 Each player has their own double in and double out. The inner bull is a double (50) and the outer bull a single (25).
@@ -30,6 +32,7 @@ Each player has their own double in and double out. The inner bull is a double (
 - **Double in:** nothing counts until a double, which itself scores.
 - **Bust:** below zero, or with double out exactly 1 left or a finish not on a double. The visit's points and opening are taken back and the turn passes.
 - **Ways to finish:** once the score can be finished with the darts left in the visit, the app shows up to three ways, the usual one first. With double out there's a second way that starts differently, and one without trebles when there is one. It updates after every dart. The ranking of doubles and trebles is our own.
+- **Chalkboard:** what each player threw, visit by visit, with what it scored and what was left, so an entry can be checked against the ones before. The last four rounds show, a new throw scrolls it down, and it scrolls back to the start. A typed total has no darts to show.
 - A head start lowers that player's starting score, up to 60% of the start (our own limit).
 
 ## Killer
@@ -76,7 +79,7 @@ Every match gets one cheeky line, always the same for that match, and picks up 1
 
 ## Look
 
-An old saloon with a 386 behind the bar. The header and menu are a DOS screen, using the device's monospace font, with no downloaded fonts. The page is snooker baize with mahogany frames, brass for selected buttons, ivory cards and chalk slates for scores. League positions are snooker balls, black first, then pink, blue, brown, green, yellow and red for everyone below that. The cursor stops blinking if the phone asks for reduced motion.
+An old saloon with a 386 behind the bar. The header and menu are a DOS screen, using the device's monospace font, with no downloaded fonts. The chalkboard is green, in the device's own chalk or handwriting font. The page is snooker baize with mahogany frames, brass for selected buttons, ivory cards and chalk slates for scores. League positions are snooker balls, black first, then pink, blue, brown, green, yellow and red for everyone below that. The cursor stops blinking if the phone asks for reduced motion.
 
 Ladder ranks run Sheriff, Deputy, Gunslinger, Card sharp, Cowhand, Stable hand, and whoever is last is the Greenhorn. Banter lines borrow from the saloon and the snooker table, but stay about the darts.
 
